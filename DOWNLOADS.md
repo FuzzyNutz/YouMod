@@ -5,7 +5,7 @@ Files folder picker. The footer shows the last selected path. Restore Default
 Location clears the bookmark. Neither action migrates or deletes old files.
 
 Files jobs snapshot the selection when they start. The library remains the source
-for playback, duplicate detection, playlists and metadata. A custom folder gets
+for playback, duplicate detection, playlists and metadata. The default or custom folder gets
 a second, independently managed copy, so budget for both. Name collisions get
 numbered copies. Removing or renaming library items leaves exports alone.
 An unavailable folder produces a warning after local completion. Re-select it
@@ -46,7 +46,21 @@ the provider. Photos retains its existing behavior.
 4. Disable networking and reopen the library. Verify cached covers. Rename and
    delete one rendition and check the other and the original item.
 5. Revoke folder access. Confirm the warning and playable local file. Restore
-   default, verify no further exports, and test Photos and a missing thumbnail.
+   default, verify exports in Downloaded, and test Photos and a missing thumbnail.
 
 New strings are English. Live YouTube playback, provider permissions and device
 compatibility require a supported iOS installation with the bundled FFmpegKit.
+
+## Default destination and picker
+
+Files jobs now export to Documents/Downloaded by default. The directory is
+created on first export. The original library stays in YouMod_Downloads.
+On My iPhone uses the installed application name. To expose Documents, the
+signed app must enable UIFileSharingEnabled and LSSupportsOpeningDocumentsInPlace
+in its Info.plist. The tweak cannot change the installed container or grant
+access to another app. Choose that folder in Files if it belongs to another app.
+
+The full-screen picker accepts scoped grants and directly writable directories.
+After a selection, check for confirmation or an inline error. A provider that
+never returns a selection cannot be forced to grant access. The macOS harness
+uses a temporary Documents root and tests the directly writable case.

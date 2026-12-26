@@ -10,7 +10,15 @@ int main(int argc, char **argv) {
         NSURL *video = [NSURL fileURLWithPath:@"result.mp4"];
         NSData *a = [@"art-a" dataUsingEncoding:NSUTF8StringEncoding];
         NSData *v = [@"art-v" dataUsingEncoding:NSUTF8StringEncoding];
+        assert(YMFolderWritable(folder));
+        assert(!YMFolderWritable(nil));
+        assert(!YMFolderWritable(audio));
         if (argc == 1) {
+            [NSUserDefaults.standardUserDefaults removeObjectForKey:YMFolderKey];
+            assert(YMExportDownload(audio, YMChosenFolder()));
+            assert(YMExportDownload(video, YMChosenFolder()));
+            assert([NSFileManager.defaultManager contentsEqualAtPath:audio.path andPath:@"local/Downloaded/result.m4a"]);
+            assert([NSFileManager.defaultManager contentsEqualAtPath:video.path andPath:@"local/Downloaded/result.mp4"]);
             YMStoreArtwork(audio, a);
             YMStoreArtwork(video, v);
             assert(YMRememberFolder(folder));
