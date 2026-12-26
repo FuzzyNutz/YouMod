@@ -49,13 +49,13 @@ jobs:
       - name: Package tweak
         working-directory: YouMod
         run: make package DEBUG=0 FINALPACKAGE=1 THEOS_PACKAGE_SCHEME=rootless
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: YouMod-rootless
           path: YouMod/packages/*.deb
           if-no-files-found: error
   media:
-    runs-on: macos-15
+    runs-on: macos-15-intel
     steps:
       - uses: actions/checkout@v6
         with:
