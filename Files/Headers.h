@@ -898,7 +898,7 @@ extern NSString *YMFFmpegUnavailableReason(void);
 extern void YMFFmpegMux(NSURL *videoURL, NSURL *audioURL, NSArray<YMCaptionTrack *> *subtitles,
                         NSURL *outputURL, void (^completion)(BOOL success, NSString *failure));
 extern void YMFFmpegMuxTracks(NSURL *videoURL, NSArray<NSURL *> *audioURLs, NSArray<YMFormat *> *audioFormats,
-                              NSArray<YMCaptionTrack *> *subtitles, NSURL *outputURL,
+                              NSArray<YMCaptionTrack *> *subtitles, NSURL *outputURL, NSURL *cover,
                               void (^completion)(BOOL success, NSString *failure));
 extern NSDictionary *YMFFmpegProbe(NSURL *fileURL);
 extern BOOL YMFFmpegConvertStartupVideo(NSURL *inputURL, NSURL *outputURL, NSString **failureOut);
@@ -1047,3 +1047,7 @@ extern BOOL YMShowLibraryForItem(YTPivotBarViewController *pivotBar, id item);
 @interface AVPictureInPictureController (YouModPiP)
 @property (nonatomic, assign) BOOL canStartAutomaticallyWhenEnteringBackground;
 @end
+
+extern NSDictionary *YMChosenFolder(void);
+extern BOOL YMExportDownload(NSURL *source, NSDictionary *selection);
+extern void YMShowFolderSettings(UIViewController *vc);

@@ -17,15 +17,14 @@
 + (NSString *)duplicateSuffix:(NSString *)fileName;
 // Deletes temp files, then resets the busy state and reports the failure (main queue).
 + (void)failWithMessage:(NSString *)message temporaries:(NSArray<NSURL *> *)temporaries;
-// Downloads the thumbnail next to the output video as a .jpg (best effort).
-+ (void)saveThumbnail:(NSURL *)thumbnailURL alongsideVideo:(NSURL *)videoOutputURL;
+
 // Tags the output file as a Shorts download in the library metadata defaults.
 + (void)recordLibraryDownloadTypeForFileURL:(NSURL *)fileURL isShorts:(BOOL)isShorts;
 // Muxes video + audio + captions into the final container, cleans up temp files,
 // then finishes (Photos save or library record + completion toast).
 + (void)muxAndFinishWithVideoURL:(NSURL *)videoURL audioURLs:(NSArray<NSURL *> *)audioURLs subtitles:(NSArray<YMCaptionTrack *> *)subtitles
                         fileName:(NSString *)fileName video:(YMFormat *)video audioFormats:(NSArray<YMFormat *> *)audioFormats
-                     destination:(YMDownloadDestination)destination thumbnailURL:(NSURL *)thumbnailURL isShorts:(BOOL)isShorts presenter:(UIViewController *)presenter;
+                     destination:(YMDownloadDestination)destination artwork:(NSBlockOperation *)artwork cover:(NSMutableData *)cover folder:(NSDictionary *)folder isShorts:(BOOL)isShorts presenter:(UIViewController *)presenter;
 // Existing downloads sharing the name's video-ID suffix (duplicate detection).
 + (NSArray<NSURL *> *)existingDownloadsForFileName:(NSString *)fileName;
 @end

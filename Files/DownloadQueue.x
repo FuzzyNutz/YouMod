@@ -255,7 +255,7 @@ static NSURL *YMBestThumbnail(id playerData) {
     });
     YMDownloadSetQuietFailure(job.autoRetries < kYMQueueAutoRetries);
     UIViewController *presenter = [YMHelpers topViewController:nil];
-    YMDownloadStart(video, audios, job.captions ?: @[], fileName, job.destination, job.thumbnailURL, job.isShorts, presenter);
+    YMDownloadStart(video, audios, job.captions ?: @[], fileName, job.destination, job.thumbnailURL ?: [NSURL URLWithString:[NSString stringWithFormat:@"https://i.ytimg.com/vi/%@/hqdefault.jpg", job.videoID]], job.isShorts, presenter);
 }
 
 @end
@@ -330,12 +330,12 @@ static UIImage *YMQSymbol(NSString *name, UIColor *color) {
 }
 
 // Small thumbnails, cached for the life of the app.
-static void YMQLoadThumbnail(NSString *videoID, void (^completion)(UIImage *image)) {
+static void YMQLoadThumbnail(NSString *videoID, NSURL *original, void (^completion)(UIImage *image)) {
     static NSCache<NSString *, UIImage *> *cache; static dispatch_once_t once;
     dispatch_once(&once, ^{ cache = [NSCache new]; });
     UIImage *hit = [cache objectForKey:videoID];
     if (hit) { completion(hit); return; }
-    NSURL *url = [NSURL URLWithString:[NSString stringWithFormat:@"https://i.ytimg.com/vi/%@/mqdefault.jpg", videoID]];
+    NSURL *url = original ?: [NSURL URLWithString:[NSString stringWithFormat:@"https://i.ytimg.com/vi/%@/hqdefault.jpg", videoID]];
     [[NSURLSession.sharedSession dataTaskWithURL:url completionHandler:^(NSData *data, NSURLResponse *r, NSError *e) {
         UIImage *img = data ? [UIImage imageWithData:data] : nil;
         if (img) [cache setObject:img forKey:videoID];
@@ -396,7 +396,7 @@ static void YMQLoadThumbnail(NSString *videoID, void (^completion)(UIImage *imag
         self.videoID = j.videoID;
         self.thumb.image = nil;
         NSString *vid = j.videoID;
-        YMQLoadThumbnail(vid, ^(UIImage *img) { if ([self.videoID isEqualToString:vid]) self.thumb.image = img; });
+        YMQLoadThumbnail(vid, j.thumbnailURL, ^(UIImage *img) { if ([self.videoID isEqualToString:vid]) self.thumb.image = img; });
     }
     self.titleLabel.text = j.title.length ? j.title : j.videoID;
     NSString *status, *icon = nil; UIColor *color = UIColor.secondaryLabelColor, *iconColor = UIColor.secondaryLabelColor;

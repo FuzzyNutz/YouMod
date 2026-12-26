@@ -160,7 +160,7 @@ static NSString *YMISO639Language(NSString *code) {
 }
 
 void YMFFmpegMuxTracks(NSURL *videoURL, NSArray<NSURL *> *audioURLs, NSArray<YMFormat *> *audioFormats, NSArray<YMCaptionTrack *> *subtitles,
-                       NSURL *outputURL, void (^completion)(BOOL success, NSString *failure)) {
+                       NSURL *outputURL, NSURL *cover, void (^completion)(BOOL success, NSString *failure)) {
     if (!completion) return;
     if (!videoURL && audioURLs.count == 0) {
         completion(NO, @"nothing to mux");
@@ -188,6 +188,8 @@ void YMFFmpegMuxTracks(NSURL *videoURL, NSArray<NSURL *> *audioURLs, NSArray<YMF
             [subtitleInputs addObject:@(inputIndex++)];
         }
 
+        if (cover && [@[@"mp4", @"m4a"] containsObject:outputURL.pathExtension.lowercaseString])
+            [arguments addObjectsFromArray:@[@"-i", cover.path]];
         if (videoURL) {
             [arguments addObjectsFromArray:@[@"-map", [NSString stringWithFormat:@"%lu:v:0", (unsigned long)videoInput]]];
         }
@@ -237,6 +239,13 @@ void YMFFmpegMuxTracks(NSURL *videoURL, NSArray<NSURL *> *audioURLs, NSArray<YMF
             [arguments addObjectsFromArray:@[@"-movflags", @"+faststart"]];
         }
 
+        if (cover && isMP4) {
+            [arguments addObjectsFromArray:@[@"-map", [NSString stringWithFormat:@"%lu:v:0", (unsigned long)inputIndex],
+                videoURL ? @"-disposition:v:1" : @"-disposition:v:0", @"attached_pic"]];
+        } else if (cover) {
+            [arguments addObjectsFromArray:@[@"-attach", cover.path, @"-metadata:s:t:0", @"mimetype=image/jpeg",
+                @"-metadata:s:t:0", @"filename=cover.jpg"]];
+        }
         [arguments addObject:outputURL.path];
 
         [[NSFileManager defaultManager] removeItemAtURL:outputURL error:nil];
@@ -247,13 +256,17 @@ void YMFFmpegMuxTracks(NSURL *videoURL, NSArray<NSURL *> *audioURLs, NSArray<YMF
         YMFFmpegLog("mux %{public}s in %{public}.0fms%{public}@",
                     ok ? "ok" : "FAILED", [[NSDate date] timeIntervalSinceDate:started] * 1000.0,
                     ok ? @"" : [@" — " stringByAppendingString:failure ?: @"?"]);
+        if (!ok && cover) {
+            YMFFmpegMuxTracks(videoURL, audioURLs, audioFormats, subtitles, outputURL, nil, completion);
+            return;
+        }
         completion(ok, ok ? nil : failure);
     });
 }
 
 void YMFFmpegMux(NSURL *videoURL, NSURL *audioURL, NSArray<YMCaptionTrack *> *subtitles,
                  NSURL *outputURL, void (^completion)(BOOL success, NSString *failure)) {
-    YMFFmpegMuxTracks(videoURL, audioURL ? @[audioURL] : @[], nil, subtitles, outputURL, completion);
+    YMFFmpegMuxTracks(videoURL, audioURL ? @[audioURL] : @[], nil, subtitles, outputURL, nil, completion);
 }
 
 

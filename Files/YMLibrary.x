@@ -140,7 +140,8 @@ static NSString * const kYMLibraryTypePrivate = @"Private";
 }
 
 + (UIImage *)thumbnailForVideoFile:(NSURL *)fileURL {
-    NSData *real = [NSData dataWithContentsOfURL:[YMLibraryHelpers siblingThumbnailURL:fileURL]];
+    NSData *real = [NSData dataWithContentsOfURL:[fileURL URLByAppendingPathExtension:@"jpg"]];
+    if (!real) real = [NSData dataWithContentsOfURL:[YMLibraryHelpers siblingThumbnailURL:fileURL]];
     if (real) return [UIImage imageWithData:real];
 
     NSURL *cacheURL = [YMLibraryHelpers generatedThumbCacheURL:fileURL];
@@ -161,6 +162,7 @@ static NSString * const kYMLibraryTypePrivate = @"Private";
 }
 
 + (void)deleteThumbnailsForFile:(NSURL *)fileURL {
+    [NSFileManager.defaultManager removeItemAtURL:[fileURL URLByAppendingPathExtension:@"jpg"] error:nil];
     [[NSFileManager defaultManager] removeItemAtURL:[YMLibraryHelpers siblingThumbnailURL:fileURL] error:nil];
     [[NSFileManager defaultManager] removeItemAtURL:[YMLibraryHelpers generatedThumbCacheURL:fileURL] error:nil];
 }
@@ -1343,9 +1345,9 @@ static UIView *YMFindView(UIView *root, Class cls) {
             NSDate *modifiedDate = nil;
             [fileURL getResourceValue:&modifiedDate forKey:NSURLContentModificationDateKey error:nil];
             row.modifiedDate = modifiedDate ?: NSDate.distantPast;
-            // Audio rows have no real artwork: the note icon fills a fixed 48pt canvas.
             row.thumbnail = row.isAudio
-                ? [YMHelpers symbolImageInCanvas:@"music.note" canvasSize:48 pointSize:24 weight:UIImageSymbolWeightRegular]
+                ? ([UIImage imageWithContentsOfFile:[fileURL.path stringByAppendingPathExtension:@"jpg"]] ?:
+                   [YMHelpers symbolImageInCanvas:@"music.note" canvasSize:48 pointSize:24 weight:UIImageSymbolWeightRegular])
                 : [YMLibraryHelpers thumbnailForVideoFile:fileURL];
             [rows addObject:row];
         }];
@@ -1703,10 +1705,10 @@ static UIView *YMFindView(UIView *root, Class cls) {
     YMLibraryRow *row = self.rows[indexPath.item];
     cell.titleLabel.text = row.title;
     cell.sizeLabel.text = row.sizeText;
-    // Audio rows show a small centered icon on the placeholder fill; video rows fill the frame with their thumbnail.
-    cell.thumbnailImageView.contentMode = (row.isAudio || row.isPlaylist) ? UIViewContentModeCenter : UIViewContentModeScaleAspectFill;
+    BOOL placeholder = row.isPlaylist || (row.isAudio && row.thumbnail.size.width == 48);
+    cell.thumbnailImageView.contentMode = placeholder ? UIViewContentModeCenter : UIViewContentModeScaleAspectFill;
     cell.thumbnailImageView.image = row.thumbnail;
-    cell.thumbnailImageView.tintColor = (row.isAudio || row.isPlaylist) ? [UIColor secondaryLabelColor] : nil;
+    cell.thumbnailImageView.tintColor = placeholder ? [UIColor secondaryLabelColor] : nil;
     cell.menuButton.hidden = row.isPlaylist || self.isSelectionMode;
     cell.lockButton.hidden = !row.isPlaylist || self.isSelectionMode;
     if (row.isPlaylist) {
@@ -2108,7 +2110,10 @@ static UIView *YMFindView(UIView *root, Class cls) {
 
     if (![fm moveItemAtPath:row.path toPath:newPath error:nil]) return NO;
 
-    // Follow along with the sibling .jpg and drop the stale generated-thumb cache entry.
+    NSString *cover = [row.path stringByAppendingPathExtension:@"jpg"];
+    if ([fm fileExistsAtPath:cover])
+        [fm moveItemAtPath:cover toPath:[newPath stringByAppendingPathExtension:@"jpg"] error:nil];
+    // Retain compatibility with older video sidecars.
     NSString *oldSibling = [[row.path stringByDeletingPathExtension] stringByAppendingPathExtension:@"jpg"];
     NSString *newSibling = [[newPath stringByDeletingPathExtension] stringByAppendingPathExtension:@"jpg"];
     if ([fm fileExistsAtPath:oldSibling]) [fm moveItemAtPath:oldSibling toPath:newSibling error:nil];

@@ -288,14 +288,6 @@ void YouModHandlePostDownloadImage(UIImage *image, UIViewController *presenter) 
     YMDownloadNotifyFinished(NO, message ?: LOC(@"DOWNLOAD_FAILED"));
 }
 
-+ (void)saveThumbnail:(NSURL *)thumbnailURL alongsideVideo:(NSURL *)videoOutputURL {
-    if (!thumbnailURL || !videoOutputURL) return;
-    NSURL *dest = [[videoOutputURL URLByDeletingPathExtension] URLByAppendingPathExtension:@"jpg"];
-    [[NSURLSession.sharedSession dataTaskWithURL:thumbnailURL completionHandler:^(NSData *data, NSURLResponse *response, NSError *error) {
-        if (data.length > 0) [data writeToURL:dest atomically:YES];
-    }] resume];
-}
-
 + (void)recordLibraryDownloadTypeForFileURL:(NSURL *)fileURL isShorts:(BOOL)isShorts {
     if (!fileURL || !isShorts) return;
     NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
@@ -309,7 +301,7 @@ void YouModHandlePostDownloadImage(UIImage *image, UIViewController *presenter) 
 
 + (void)muxAndFinishWithVideoURL:(NSURL *)videoURL audioURLs:(NSArray<NSURL *> *)audioURLs subtitles:(NSArray<YMCaptionTrack *> *)subtitles
                         fileName:(NSString *)fileName video:(YMFormat *)video audioFormats:(NSArray<YMFormat *> *)audioFormats
-                     destination:(YMDownloadDestination)destination thumbnailURL:(NSURL *)thumbnailURL isShorts:(BOOL)isShorts presenter:(UIViewController *)presenter {
+                     destination:(YMDownloadDestination)destination artwork:(NSBlockOperation *)artwork cover:(NSMutableData *)cover folder:(NSDictionary *)folder isShorts:(BOOL)isShorts presenter:(UIViewController *)presenter {
     NSMutableArray<NSURL *> *temporaries = [NSMutableArray array];
     if (videoURL) [temporaries addObject:videoURL];
     [temporaries addObjectsFromArray:audioURLs];
@@ -342,24 +334,34 @@ void YouModHandlePostDownloadImage(UIImage *image, UIViewController *presenter) 
     dispatch_async(dispatch_get_main_queue(), ^{
         [gYMDownloadProgressView updateProgress:1.0 title:LOC(@"MERGING_VID") subtitle:nil];
     });
-    YMFFmpegMuxTracks(videoURL, audioURLs, audioFormats, subtitles, output, ^(BOOL success, NSString *failure) {
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+        [artwork waitUntilFinished];
+        NSURL *image = [NSURL fileURLWithPath:[NSTemporaryDirectory() stringByAppendingPathComponent:
+            [NSUUID.UUID.UUIDString stringByAppendingPathExtension:@"jpg"]]];
+        if (!cover.length || ![cover writeToURL:image atomically:YES]) image = nil;
+        if (image) [temporaries addObject:image];
+        YMFFmpegMuxTracks(videoURL, audioURLs, audioFormats, subtitles, output, image, ^(BOOL success, NSString *failure) {
+        BOOL toPhotos = destination == YMDownloadDestinationPhotos && video && YouModFileIsPhotosCompatible(output);
+        if (success && image && !toPhotos)
+            [NSFileManager.defaultManager copyItemAtURL:image toURL:[output URLByAppendingPathExtension:@"jpg"] error:nil];
         if (success) {
             for (NSURL *url in temporaries) {
                 [[NSFileManager defaultManager] removeItemAtURL:url error:nil];
             }
-            BOOL toPhotos = destination == YMDownloadDestinationPhotos && video && YouModFileIsPhotosCompatible(output);
-            if (video && !toPhotos) [YMDownloadHelpers saveThumbnail:thumbnailURL alongsideVideo:output];
+            BOOL exported = YMExportDownload(output, folder);
             if (!toPhotos) [YMDownloadHelpers recordLibraryDownloadTypeForFileURL:output isShorts:(isShorts && video != nil)];
             dispatch_async(dispatch_get_main_queue(), ^{
                 gYMDownloadBusy = NO;
                 [gYMDownloadProgressView dismiss];
                 gYMDownloadProgressView = nil;
-                if (output) YouModHandlePostDownloadFile(output, video != nil, destination, presenter);
+                if (!exported) YouModSendError(@"Saved in the library only. Check Download Location and folder access.");
+                else if (output) YouModHandlePostDownloadFile(output, video != nil, destination, presenter);
             });
             YMDownloadNotifyFinished(YES, nil);
         } else {
             [YMDownloadHelpers failWithMessage:(failure ?: LOC(@"DOWNLOAD_FAILED")) temporaries:temporaries];
         }
+        });
     });
 }
 
@@ -415,7 +417,7 @@ void YMDownloadStart(YMFormat *video, NSArray<YMFormat *> *audioTracks, NSArray<
             YTAlertView *alert = [%c(YTAlertView) confirmationDialogWithAction:^{
                 for (NSURL *url in existing) {
                     [[NSFileManager defaultManager] removeItemAtURL:url error:nil];
-                    [[NSFileManager defaultManager] removeItemAtURL:[[url URLByDeletingPathExtension] URLByAppendingPathExtension:@"jpg"] error:nil];
+                    [YMLibraryHelpers deleteThumbnailsForFile:url];
                 }
                 YMDownloadStart(video, audioTracks, captions, fileName, destination, thumbnailURL, isShorts, presenter);
             } actionTitle:LOC(@"DUPLICATE_DOWNLOAD_REPLACE") cancelTitle:LOC(@"CANCEL")];
@@ -426,6 +428,30 @@ void YMDownloadStart(YMFormat *video, NSArray<YMFormat *> *audioTracks, NSArray<
         }
     }
     gYMDownloadBusy = YES;
+    NSDictionary *folder = destination == YMDownloadDestinationFiles ? YMChosenFolder() : nil;
+    NSMutableData *cover = [NSMutableData data];
+    NSBlockOperation *artwork = [NSBlockOperation blockOperationWithBlock:^{
+        if (!thumbnailURL) return;
+        NSURLRequest *request = [NSURLRequest requestWithURL:thumbnailURL
+            cachePolicy:NSURLRequestReturnCacheDataElseLoad timeoutInterval:10];
+        dispatch_semaphore_t ready = dispatch_semaphore_create(0);
+        __block NSData *jpeg = nil;
+        NSURLSessionDataTask *task = [NSURLSession.sharedSession dataTaskWithRequest:request
+            completionHandler:^(NSData *data, NSURLResponse *response, NSError *error) {
+                if (!error && [(NSHTTPURLResponse *)response statusCode] == 200 && data.length) {
+                    UIImage *image = [UIImage imageWithData:data];
+                    if (image) jpeg = UIImageJPEGRepresentation(image, 0.92);
+                }
+                dispatch_semaphore_signal(ready);
+            }];
+        [task resume];
+        if (dispatch_semaphore_wait(ready, dispatch_time(DISPATCH_TIME_NOW, 12 * NSEC_PER_SEC))) {
+            [task cancel];
+            return;
+        }
+        if (jpeg) [cover setData:jpeg];
+    }];
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{ [artwork start]; });
     gYMDownloadMeter = [YMProgressMeter new];
     unsigned long long expectedTotal = video ? (unsigned long long)video.contentLength : 0;
     for (YMFormat *track in audioTracks) expectedTotal += (unsigned long long)track.contentLength;
@@ -477,7 +503,7 @@ void YMDownloadStart(YMFormat *video, NSArray<YMFormat *> *audioTracks, NSArray<
             NSMutableArray *nextBox = [NSMutableArray arrayWithObject:[NSNull null]];
             void (^downloadNextAudio)(void) = ^{
                 if (nextAudio >= audioTracks.count) {
-                    [YMDownloadHelpers muxAndFinishWithVideoURL:videoURL audioURLs:audioURLs subtitles:localCaptions fileName:fileName video:video audioFormats:audioTracks destination:destination thumbnailURL:thumbnailURL isShorts:isShorts presenter:presenter];
+                    [YMDownloadHelpers muxAndFinishWithVideoURL:videoURL audioURLs:audioURLs subtitles:localCaptions fileName:fileName video:video audioFormats:audioTracks destination:destination artwork:artwork cover:cover folder:folder isShorts:isShorts presenter:presenter];
                     return;
                 }
                 YMFormat *next = audioTracks[nextAudio++];
@@ -500,7 +526,7 @@ void YMDownloadStart(YMFormat *video, NSArray<YMFormat *> *audioTracks, NSArray<
         NSMutableArray *nextBox = [NSMutableArray arrayWithObject:[NSNull null]];
         void (^downloadNextAudio)(void) = ^{
             if (nextAudio >= audioTracks.count) {
-                [YMDownloadHelpers muxAndFinishWithVideoURL:nil audioURLs:audioURLs subtitles:@[] fileName:fileName video:nil audioFormats:audioTracks destination:destination thumbnailURL:thumbnailURL isShorts:NO presenter:presenter];
+                [YMDownloadHelpers muxAndFinishWithVideoURL:nil audioURLs:audioURLs subtitles:@[] fileName:fileName video:nil audioFormats:audioTracks destination:destination artwork:artwork cover:cover folder:folder isShorts:NO presenter:presenter];
                 return;
             }
             YMFormat *currentAudio = audioTracks[nextAudio++];
