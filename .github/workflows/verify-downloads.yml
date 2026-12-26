@@ -54,3 +54,12 @@ jobs:
           name: YouMod-rootless
           path: YouMod/packages/*.deb
           if-no-files-found: error
+  media:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - run: command -v ffmpeg || brew install ffmpeg
+      - run: bash Tests/media.sh
+      - run: bash Tests/folder.sh

@@ -341,26 +341,26 @@ void YouModHandlePostDownloadImage(UIImage *image, UIViewController *presenter) 
         if (!cover.length || ![cover writeToURL:image atomically:YES]) image = nil;
         if (image) [temporaries addObject:image];
         YMFFmpegMuxTracks(videoURL, audioURLs, audioFormats, subtitles, output, image, ^(BOOL success, NSString *failure) {
-        BOOL toPhotos = destination == YMDownloadDestinationPhotos && video && YouModFileIsPhotosCompatible(output);
-        if (success && image && !toPhotos)
-            [NSFileManager.defaultManager copyItemAtURL:image toURL:[output URLByAppendingPathExtension:@"jpg"] error:nil];
-        if (success) {
-            for (NSURL *url in temporaries) {
-                [[NSFileManager defaultManager] removeItemAtURL:url error:nil];
+            BOOL toPhotos = destination == YMDownloadDestinationPhotos && video && YouModFileIsPhotosCompatible(output);
+            if (success && image && !toPhotos)
+                [NSFileManager.defaultManager copyItemAtURL:image toURL:[output URLByAppendingPathExtension:@"jpg"] error:nil];
+            if (success) {
+                for (NSURL *url in temporaries) {
+                    [[NSFileManager defaultManager] removeItemAtURL:url error:nil];
+                }
+                BOOL exported = YMExportDownload(output, folder);
+                if (!toPhotos) [YMDownloadHelpers recordLibraryDownloadTypeForFileURL:output isShorts:(isShorts && video != nil)];
+                dispatch_async(dispatch_get_main_queue(), ^{
+                    gYMDownloadBusy = NO;
+                    [gYMDownloadProgressView dismiss];
+                    gYMDownloadProgressView = nil;
+                    if (!exported) YouModSendError(@"Saved in the library only. Check Download Location and folder access.");
+                    else if (output) YouModHandlePostDownloadFile(output, video != nil, destination, presenter);
+                });
+                YMDownloadNotifyFinished(YES, nil);
+            } else {
+                [YMDownloadHelpers failWithMessage:(failure ?: LOC(@"DOWNLOAD_FAILED")) temporaries:temporaries];
             }
-            BOOL exported = YMExportDownload(output, folder);
-            if (!toPhotos) [YMDownloadHelpers recordLibraryDownloadTypeForFileURL:output isShorts:(isShorts && video != nil)];
-            dispatch_async(dispatch_get_main_queue(), ^{
-                gYMDownloadBusy = NO;
-                [gYMDownloadProgressView dismiss];
-                gYMDownloadProgressView = nil;
-                if (!exported) YouModSendError(@"Saved in the library only. Check Download Location and folder access.");
-                else if (output) YouModHandlePostDownloadFile(output, video != nil, destination, presenter);
-            });
-            YMDownloadNotifyFinished(YES, nil);
-        } else {
-            [YMDownloadHelpers failWithMessage:(failure ?: LOC(@"DOWNLOAD_FAILED")) temporaries:temporaries];
-        }
         });
     });
 }

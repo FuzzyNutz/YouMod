@@ -94,5 +94,5 @@ BOOL YMExportDownload(NSURL *source, NSDictionary *selection) {
 void YMShowFolderSettings(UIViewController *vc) {
     YMFolderController *screen = [[YMFolderController alloc] initWithStyle:UITableViewStyleInsetGrouped];
     screen.title = @"Download Location";
-    [vc.navigationController pushViewController:screen animated:YES];
+    YMPushOntoHost(screen, vc);
 }
