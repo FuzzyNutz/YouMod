@@ -1,4 +1,5 @@
 #import "Headers.h"
+#import "Headers/YMArtwork.h"
 
 // Library helpers: data store, text/format, thumbnails and media info.
 @implementation YMLibraryHelpers
@@ -140,7 +141,7 @@ static NSString * const kYMLibraryTypePrivate = @"Private";
 }
 
 + (UIImage *)thumbnailForVideoFile:(NSURL *)fileURL {
-    NSData *real = [NSData dataWithContentsOfURL:[fileURL URLByAppendingPathExtension:@"jpg"]];
+    NSData *real = [NSData dataWithContentsOfURL:YMArtworkURL(fileURL)];
     if (!real) real = [NSData dataWithContentsOfURL:[YMLibraryHelpers siblingThumbnailURL:fileURL]];
     if (real) return [UIImage imageWithData:real];
 
@@ -162,8 +163,9 @@ static NSString * const kYMLibraryTypePrivate = @"Private";
 }
 
 + (void)deleteThumbnailsForFile:(NSURL *)fileURL {
-    [NSFileManager.defaultManager removeItemAtURL:[fileURL URLByAppendingPathExtension:@"jpg"] error:nil];
-    [[NSFileManager defaultManager] removeItemAtURL:[YMLibraryHelpers siblingThumbnailURL:fileURL] error:nil];
+    YMStoreArtwork(fileURL, nil);
+    if (![self isAudioOnlyExtension:fileURL.pathExtension])
+        [[NSFileManager defaultManager] removeItemAtURL:[YMLibraryHelpers siblingThumbnailURL:fileURL] error:nil];
     [[NSFileManager defaultManager] removeItemAtURL:[YMLibraryHelpers generatedThumbCacheURL:fileURL] error:nil];
 }
 
@@ -1346,7 +1348,7 @@ static UIView *YMFindView(UIView *root, Class cls) {
             [fileURL getResourceValue:&modifiedDate forKey:NSURLContentModificationDateKey error:nil];
             row.modifiedDate = modifiedDate ?: NSDate.distantPast;
             row.thumbnail = row.isAudio
-                ? ([UIImage imageWithContentsOfFile:[fileURL.path stringByAppendingPathExtension:@"jpg"]] ?:
+                ? ([UIImage imageWithContentsOfFile:YMArtworkURL(fileURL).path] ?:
                    [YMHelpers symbolImageInCanvas:@"music.note" canvasSize:48 pointSize:24 weight:UIImageSymbolWeightRegular])
                 : [YMLibraryHelpers thumbnailForVideoFile:fileURL];
             [rows addObject:row];
@@ -2110,13 +2112,11 @@ static UIView *YMFindView(UIView *root, Class cls) {
 
     if (![fm moveItemAtPath:row.path toPath:newPath error:nil]) return NO;
 
-    NSString *cover = [row.path stringByAppendingPathExtension:@"jpg"];
-    if ([fm fileExistsAtPath:cover])
-        [fm moveItemAtPath:cover toPath:[newPath stringByAppendingPathExtension:@"jpg"] error:nil];
+    YMMoveArtwork([NSURL fileURLWithPath:row.path], [NSURL fileURLWithPath:newPath]);
     // Retain compatibility with older video sidecars.
     NSString *oldSibling = [[row.path stringByDeletingPathExtension] stringByAppendingPathExtension:@"jpg"];
     NSString *newSibling = [[newPath stringByDeletingPathExtension] stringByAppendingPathExtension:@"jpg"];
-    if ([fm fileExistsAtPath:oldSibling]) [fm moveItemAtPath:oldSibling toPath:newSibling error:nil];
+    if (!row.isAudio && [fm fileExistsAtPath:oldSibling]) [fm moveItemAtPath:oldSibling toPath:newSibling error:nil];
     [fm removeItemAtPath:[YMLibraryHelpers generatedThumbCacheURL:[NSURL fileURLWithPath:row.path]].path error:nil];
 
     NSURL *oldURL = [NSURL fileURLWithPath:row.path];

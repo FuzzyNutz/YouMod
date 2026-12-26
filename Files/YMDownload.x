@@ -1,4 +1,5 @@
 #import "Headers.h"
+#import "Headers/YMArtwork.h"
 #import <AVFoundation/AVFoundation.h>
 #import <Photos/Photos.h>
 #import <os/log.h>
@@ -342,8 +343,7 @@ void YouModHandlePostDownloadImage(UIImage *image, UIViewController *presenter) 
         if (image) [temporaries addObject:image];
         YMFFmpegMuxTracks(videoURL, audioURLs, audioFormats, subtitles, output, image, ^(BOOL success, NSString *failure) {
             BOOL toPhotos = destination == YMDownloadDestinationPhotos && video && YouModFileIsPhotosCompatible(output);
-            if (success && image && !toPhotos)
-                [NSFileManager.defaultManager copyItemAtURL:image toURL:[output URLByAppendingPathExtension:@"jpg"] error:nil];
+            if (success && !toPhotos) YMStoreArtwork(output, cover);
             if (success) {
                 for (NSURL *url in temporaries) {
                     [[NSFileManager defaultManager] removeItemAtURL:url error:nil];
