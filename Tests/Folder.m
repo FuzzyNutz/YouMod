@@ -15,10 +15,16 @@ int main(int argc, char **argv) {
         assert(!YMFolderWritable(audio));
         if (argc == 1) {
             [NSUserDefaults.standardUserDefaults removeObjectForKey:YMFolderKey];
+            assert(YMChosenFolder() == nil);
+            NSFileManager *fm = NSFileManager.defaultManager;
+            NSSet *before = [NSSet setWithArray:[fm contentsOfDirectoryAtPath:@"." error:nil]];
             assert(YMExportDownload(audio, YMChosenFolder()));
             assert(YMExportDownload(video, YMChosenFolder()));
-            assert([NSFileManager.defaultManager contentsEqualAtPath:audio.path andPath:@"local/Downloaded/result.m4a"]);
-            assert([NSFileManager.defaultManager contentsEqualAtPath:video.path andPath:@"local/Downloaded/result.mp4"]);
+            assert([before isEqual:[NSSet setWithArray:[fm contentsOfDirectoryAtPath:@"." error:nil]]]);
+            assert(![fm fileExistsAtPath:@"Downloaded"]);
+            assert(YMRememberFolder(audio.URLByDeletingLastPathComponent));
+            assert(YMExportDownload(audio, YMChosenFolder()));
+            assert(![fm fileExistsAtPath:@"result 2.m4a"]);
             YMStoreArtwork(audio, a);
             YMStoreArtwork(video, v);
             assert(YMRememberFolder(folder));

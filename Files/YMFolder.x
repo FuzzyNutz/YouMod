@@ -5,16 +5,7 @@
 static NSString *const YMFolderKey = @"YMFilesDestination";
 
 NSDictionary *YMChosenFolder(void) {
-    return [NSUserDefaults.standardUserDefaults dictionaryForKey:YMFolderKey] ?: @{@"local": @YES};
-}
-
-static NSURL *YMLocalDestination(NSURL *documents) {
-    return [documents URLByAppendingPathComponent:@"Downloaded" isDirectory:YES];
-}
-
-static NSURL *YMDefaultDestination(void) {
-    return YMLocalDestination([NSFileManager.defaultManager URLsForDirectory:NSDocumentDirectory
-        inDomains:NSUserDomainMask].firstObject);
+    return [NSUserDefaults.standardUserDefaults dictionaryForKey:YMFolderKey];
 }
 
 static BOOL YMFolderWritable(NSURL *folder) {
@@ -34,30 +25,22 @@ static BOOL YMRememberFolder(NSURL *url) {
 // Called on the mux worker, after the local library file has closed.
 BOOL YMExportDownload(NSURL *source, NSDictionary *selection) {
     if (!selection) return YES;
-    BOOL local = [selection[@"local"] boolValue];
+    NSData *data = selection[@"bookmark"];
+    if (![data isKindOfClass:NSData.class]) return NO;
     BOOL stale = NO;
-    NSURL *folder = nil;
-    if (local) {
-        folder = YMDefaultDestination();
-        if (!folder || ![NSFileManager.defaultManager createDirectoryAtURL:folder
-                withIntermediateDirectories:YES attributes:nil error:nil]) return NO;
-    } else {
-        NSData *data = selection[@"bookmark"];
-        if (![data isKindOfClass:NSData.class]) return NO;
-        folder = [NSURL URLByResolvingBookmarkData:data options:NSURLBookmarkResolutionWithoutUI
-                    relativeToURL:nil bookmarkDataIsStale:&stale error:nil];
-    }
-    BOOL scoped = !local && [folder startAccessingSecurityScopedResource];
+    NSURL *folder = [NSURL URLByResolvingBookmarkData:data options:NSURLBookmarkResolutionWithoutUI
+                      relativeToURL:nil bookmarkDataIsStale:&stale error:nil];
+    BOOL scoped = [folder startAccessingSecurityScopedResource];
     if (!scoped && !YMFolderWritable(folder)) return NO;
     __block BOOL saved = NO;
     @try {
-        if (!local && (stale || ![selection[@"path"] isEqual:folder.path])) {
+        if (stale || ![selection[@"path"] isEqual:folder.path]) {
             dispatch_sync(dispatch_get_main_queue(), ^{
                 if ([selection isEqual:YMChosenFolder()] && !YMRememberFolder(folder))
                     YouModSendError(@"Select your download folder again to renew access.");
             });
         }
-        if ([folder.URLByStandardizingPath.path isEqual:source.URLByDeletingLastPathComponent.URLByStandardizingPath.path])
+        if ([folder.URLByResolvingSymlinksInPath.path isEqual:source.URLByDeletingLastPathComponent.URLByResolvingSymlinksInPath.path])
             return YES;
         NSFileCoordinator *coordinator = [[NSFileCoordinator alloc] initWithFilePresenter:nil];
         [coordinator coordinateWritingItemAtURL:folder options:NSFileCoordinatorWritingForMerging
@@ -91,11 +74,11 @@ BOOL YMExportDownload(NSURL *source, NSDictionary *selection) {
         NSDictionary *info = [NSDictionary dictionaryWithContentsOfURL:plist];
         NSString *name = info[@"CFBundleDisplayName"] ?: info[@"CFBundleName"] ?: @"YouTube";
         BOOL visible = [info[@"UIFileSharingEnabled"] boolValue] && [info[@"LSSupportsOpeningDocumentsInPlace"] boolValue];
-        location = visible ? [NSString stringWithFormat:@"Default: On My iPhone › %@ › Downloaded", name]
-            : @"Default: App Documents › Downloaded\nThis installation may hide Documents in Files. Choose an accessible folder below iCloud Drive or On My iPhone.";
+        location = visible ? [NSString stringWithFormat:@"Default: On My iPhone › %@ › YouMod_Downloads", name]
+            : @"Default: App Documents › YouMod_Downloads\nThis installation may hide Documents in Files. Choose an accessible folder below iCloud Drive or On My iPhone.";
     }
     NSString *status = self.selectionStatus.length ? [self.selectionStatus stringByAppendingString:@"\n\n"] : @"";
-    return [NSString stringWithFormat:@"%@%@\n\nFiles downloads also stay in the library. Photos is unchanged.", status, location];
+    return [NSString stringWithFormat:@"%@%@\n\nDownloads save once in the library. Choosing another folder adds a separate copy.", status, location];
 }
 - (UITableViewCell *)tableView:(UITableView *)table cellForRowAtIndexPath:(NSIndexPath *)index {
     UITableViewCell *cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:nil];
@@ -127,9 +110,9 @@ BOOL YMExportDownload(NSURL *source, NSDictionary *selection) {
         self.selectionStatus = @"Files returned no folder. Your location is unchanged.";
     } else if (!scoped && !YMFolderWritable(folder)) {
         self.selectionStatus = @"No write access. Try a new folder in iCloud Drive or On My iPhone.";
-    } else if ([folder.URLByResolvingSymlinksInPath.path isEqual:YMDefaultDestination().URLByResolvingSymlinksInPath.path]) {
+    } else if ([folder.URLByResolvingSymlinksInPath.path isEqual:YouModDownloadsDirectoryURL().URLByResolvingSymlinksInPath.path]) {
         [NSUserDefaults.standardUserDefaults removeObjectForKey:YMFolderKey];
-        self.selectionStatus = @"Downloaded selected.";
+        self.selectionStatus = @"Library selected.";
     } else if (!YMRememberFolder(folder)) {
         self.selectionStatus = @"Could not save folder access. Your location is unchanged.";
     } else {
