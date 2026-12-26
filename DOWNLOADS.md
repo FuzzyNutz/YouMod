@@ -64,3 +64,14 @@ The full-screen picker accepts scoped grants and directly writable directories.
 After a selection, check for confirmation or an inline error. A provider that
 never returns a selection cannot be forced to grant access. The macOS harness
 uses a temporary Documents root and tests the directly writable case.
+
+## One-tap music
+
+With Download Manager enabled, tap the music note on a regular video to queue
+the original AAC track as an M4A in Files. The note follows PiP in the default
+overlay order. Move or disable Download Music (AAC) in Manage Overlay Buttons.
+The regular download arrow and last-used settings are unchanged. A paused queue
+stays paused. No Opus or dubbed fallback is used. An existing M4A for that ID
+is left intact, and a video alone does not prevent downloading audio.
+Tests/Music.m exercises codec and track selection using synthetic format records.
+On device, check the button placement, live video exclusion and duplicate notice.

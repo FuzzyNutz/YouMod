@@ -2134,9 +2134,10 @@ static NSString * const kYMOverlayButtonIDs[] = {
     @"loop.video",
     @"caption.video",
     @"sleep.timer",
-    @"pip.video"
+    @"pip.video",
+    @"download.music"
 };
-static const NSInteger kYMOverlayButtonCount = 10;
+static const NSInteger kYMOverlayButtonCount = sizeof(kYMOverlayButtonIDs) / sizeof(kYMOverlayButtonIDs[0]);
 
 @interface YMOverlayButtonOrderViewController : UIViewController <UITableViewDelegate, UITableViewDataSource>
 - (UITableView *)tableView;
@@ -2173,6 +2174,7 @@ static const void *kYMOverlayMoveInFlightKey = &kYMOverlayMoveInFlightKey;
     if ([buttonID isEqualToString:@"loop.video"]) return LOC(@"LOOP_BUTTON");
     if ([buttonID isEqualToString:@"caption.video"]) return LOC(@"CAPTION_BUTTON");
     if ([buttonID isEqualToString:@"sleep.timer"]) return LOC(@"SLEEP_TIMER");
+    if ([buttonID isEqualToString:@"download.music"]) return @"Download Music (AAC)";
     if ([buttonID isEqualToString:@"pip.video"]) return LOC(@"PIP_BUTTON");
     return buttonID;
 }
@@ -2200,6 +2202,7 @@ static const void *kYMOverlayMoveInFlightKey = &kYMOverlayMoveInFlightKey;
     else if ([buttonID isEqualToString:@"loop.video"]) symbol = @"repeat";
     else if ([buttonID isEqualToString:@"caption.video"]) symbol = @"captions.bubble";
     else if ([buttonID isEqualToString:@"sleep.timer"]) symbol = @"moon";
+    else if ([buttonID isEqualToString:@"download.music"]) symbol = @"music.note";
     else if ([buttonID isEqualToString:@"pip.video"]) symbol = @"pip";
 
     UIImageSymbolConfiguration *config = [UIImageSymbolConfiguration configurationWithPointSize:18 weight:UIImageSymbolWeightMedium];

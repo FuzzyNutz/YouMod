@@ -64,6 +64,12 @@ static NSString *YMAudioKey(YMFormat *f) { return [NSString stringWithFormat:@"%
 static YMFormat *YMPickAudio(NSArray<YMFormat *> *formats, NSDictionary *pref) {
     NSString *codec = pref[@"acodec"];
     NSArray<YMFormat *> *tracks = codec.length ? YMAudioTracksForCodec(formats, codec) : @[];
+    if ([pref[@"originalAAC"] boolValue]) {
+        for (YMFormat *track in tracks) {
+            if (track.isOriginal && !track.isDubbed && !track.isAutoDubbed && [track.codec isEqualToString:@"mp4a"]) return track;
+        }
+        return nil;
+    }
     if (tracks.count == 0) tracks = YMAudioTracksInFormats(formats);
     return tracks.firstObject;   // original soundtrack sorts first
 }
@@ -207,6 +213,12 @@ static NSURL *YMBestThumbnail(id playerData) {
     BOOL audioOnly = [(NSNumber *)job.preference[@"audioOnly"] boolValue];
     YMFormat *video = audioOnly ? nil : YMPickVideo(formats, job.preference);
     YMFormat *audio = YMPickAudio(formats, job.preference);
+    if (!audio && [job.preference[@"originalAAC"] boolValue]) {
+        NSString *reason = @"Original AAC audio is unavailable for this video.";
+        YouModSendError(reason);
+        [self finishJob:job success:NO error:reason];
+        return;
+    }
     // The soundtracks picked in the sheet, matched against this response's formats.
     NSMutableArray<YMFormat *> *audios = [NSMutableArray array];
     for (NSString *key in job.audioKeys) {
@@ -286,6 +298,17 @@ void YMDownloadQueueAdd(NSString *videoID, NSString *title, NSString *channel, N
     void (^confirm)(void) = ^{
         NSString *tag = [NSString stringWithFormat:@"v [%@]", videoID];   // matched by the " [videoID]" suffix
         NSArray<NSURL *> *existing = destination == YMDownloadDestinationFiles ? [YMDownloadHelpers existingDownloadsForFileName:tag] : @[];
+        // Never run the general replacement action for one-tap audio. It also deletes video.
+        if ([job.preference[@"originalAAC"] boolValue]) {
+            for (NSURL *url in existing) {
+                if ([url.pathExtension.lowercaseString isEqualToString:@"m4a"]) {
+                    YouModSendToast(@"An M4A for this video is already in your library.");
+                    return;
+                }
+            }
+            add();
+            return;
+        }
         if (existing.count == 0) { add(); return; }
         YTAlertView *alert = [%c(YTAlertView) confirmationDialogWithAction:^{
             // Queued from somewhere else while the prompt was up: keep the old file.

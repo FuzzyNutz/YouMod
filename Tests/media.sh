@@ -3,6 +3,10 @@ set -euo pipefail
 scratch=$(mktemp -d)
 sed -n '/^void YMFFmpegMuxTracks(/,/^}/p' Files/YMFFmpeg.x > "$scratch/mux.inc"
 clang -fobjc-arc -framework Foundation -I "$scratch" Tests/Mux.m -o "$scratch/mux"
+sed -n '/^NSArray.*YMAudioTracksForCodec(/,/^}/p; /^NSArray.*YMAudioTracksInFormats(/,/^}/p' Files/YMFormats.x > "$scratch/tracks.inc"
+sed -n '/^static YMFormat \*YMPickAudio(/,/^}/p' Files/DownloadQueue.x > "$scratch/pick.inc"
+clang -fobjc-arc -framework Foundation -I "$scratch" Tests/Music.m -o "$scratch/music"
+"$scratch/music"
 cd "$scratch"
 ffmpeg -v error -f lavfi -i color=blue:s=160x90:d=1 -c:v mpeg4 video.mp4
 ffmpeg -v error -f lavfi -i anullsrc=r=44100:cl=stereo -t 1 -c:a aac audio.m4a

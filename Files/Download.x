@@ -798,4 +798,27 @@ static UIView *YouModFindMoreButton(UIView *view) {
         [YouModDownloadActions showDownloadManagerForPlayer:YouModCurrentPlayerViewController presenter:presenter sender:button isShorts:NO];
     };
     YMRegisterOverlayButton(download);
+
+    YMOverlayButtonSpec *music = [YMOverlayButtonSpec new];
+    music.identifier = @"download.music";
+    music.symbolName = @"music.note";
+    music.settingsSymbolName = @"music.note";
+    music.displayName = @"Download Music (AAC)";
+    music.sortOrder = 1100;
+    music.isVisible = ^BOOL(YTPlayerViewController *player) {
+        return IS_ENABLED(DownloadManager) && ![player.activeVideo.singleVideo isLivePlayback];
+    };
+    music.onTap = ^(YTPlayerViewController *player, UIButton *button) {
+        YTPlayerViewController *current = player ?: YouModCurrentPlayerViewController;
+        NSString *videoID = YouModVideoIDForPlayer(current);
+        if (!videoID.length) {
+            YouModSendError(LOC(@"OPEN_VID_BEFORE"));
+            return;
+        }
+        // Do not replace the normal download sheet's last-used preferences.
+        NSDictionary *preset = @{@"audioOnly": @YES, @"acodec": @"mp4a", @"originalAAC": @YES};
+        YMDownloadQueueAdd(videoID, YouModTitleForPlayer(current), YouModAuthorForPlayer(current),
+                           YouModThumbnailURL(current), YMDownloadDestinationFiles, NO, preset, nil, nil, YES);
+    };
+    YMRegisterOverlayButton(music);
 }
