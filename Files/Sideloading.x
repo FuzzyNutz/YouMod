@@ -71,10 +71,10 @@ static NSString *accessGroupID() {
     if ([identifier isEqualToString:YT_BUNDLE_ID]) return NSBundle.mainBundle;
     return %orig;
 }
-- (NSString *)bundleIdentifier { return [self isEqual:NSBundle.mainBundle] ? YT_BUNDLE_ID : %orig; }
+- (NSString *)bundleIdentifier { return !YMFolderPickerActive() && [self isEqual:NSBundle.mainBundle] ? YT_BUNDLE_ID : %orig; }
 - (NSDictionary *)infoDictionary {
     NSDictionary *dict = %orig;
-    if (![self isEqual:NSBundle.mainBundle]) return dict;
+    if (YMFolderPickerActive() || ![self isEqual:NSBundle.mainBundle]) return dict;
     NSMutableDictionary *info = [dict mutableCopy];
     if (info[@"CFBundleIdentifier"]) info[@"CFBundleIdentifier"] = YT_BUNDLE_ID;
     if (info[@"CFBundleDisplayName"]) info[@"CFBundleDisplayName"] = YT_NAME;
@@ -83,7 +83,7 @@ static NSString *accessGroupID() {
     return info;
 }
 - (id)objectForInfoDictionaryKey:(NSString *)key {
-    if (![self isEqual:NSBundle.mainBundle]) return %orig;
+    if (YMFolderPickerActive() || ![self isEqual:NSBundle.mainBundle]) return %orig;
     else if ([key isEqualToString:@"CFBundleIdentifier"]) return YT_BUNDLE_ID;
     else if ([key isEqualToString:@"CFBundleDisplayName"] || [key isEqualToString:@"CFBundleName"]) return YT_NAME;
     else if ([key isEqualToString:@"UIDesignRequiresCompatibility"] && IS_ENABLED(LiquidGlass)) return @NO;
@@ -127,7 +127,7 @@ static NSString *accessGroupID() {
 // Fixes crash/data saving
 %hook NSFileManager
 - (NSURL *)containerURLForSecurityApplicationGroupIdentifier:(NSString *)groupIdentifier {
-    if (groupIdentifier != nil) {
+    if (!YMFolderPickerActive() && groupIdentifier != nil) {
         NSArray *paths = [[NSFileManager defaultManager] URLsForDirectory:NSDocumentDirectory inDomains:NSUserDomainMask];
         NSURL *documentsURL = [paths lastObject];
         return [documentsURL URLByAppendingPathComponent:@"AppGroup"];

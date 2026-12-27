@@ -291,13 +291,9 @@ void YouModHandlePostDownloadImage(UIImage *image, UIViewController *presenter) 
 
 + (void)recordLibraryDownloadTypeForFileURL:(NSURL *)fileURL isShorts:(BOOL)isShorts {
     if (!fileURL || !isShorts) return;
-    NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
-    NSMutableDictionary *metadata = [[defaults dictionaryForKey:@"YouModDownloadLibraryMetadata"] mutableCopy] ?: [NSMutableDictionary dictionary];
-    NSString *key = fileURL.lastPathComponent;
-    NSMutableDictionary *entry = [metadata[key] mutableCopy] ?: [NSMutableDictionary dictionary];
+    NSMutableDictionary *entry = [[YMLibraryHelpers metadataForURL:fileURL] mutableCopy];
     entry[@"shorts"] = @YES;
-    metadata[key] = entry;
-    [defaults setObject:metadata forKey:@"YouModDownloadLibraryMetadata"];
+    [YMLibraryHelpers setMetadataForURL:fileURL entry:entry];
 }
 
 + (void)muxAndFinishWithVideoURL:(NSURL *)videoURL audioURLs:(NSArray<NSURL *> *)audioURLs subtitles:(NSArray<YMCaptionTrack *> *)subtitles
@@ -348,14 +344,14 @@ void YouModHandlePostDownloadImage(UIImage *image, UIViewController *presenter) 
                 for (NSURL *url in temporaries) {
                     [[NSFileManager defaultManager] removeItemAtURL:url error:nil];
                 }
-                BOOL exported = YMExportDownload(output, folder);
-                if (!toPhotos) [YMDownloadHelpers recordLibraryDownloadTypeForFileURL:output isShorts:(isShorts && video != nil)];
+                NSURL *stored = YMFinishStorage(output, folder);
+                if (!toPhotos) [YMDownloadHelpers recordLibraryDownloadTypeForFileURL:(stored ?: output) isShorts:(isShorts && video != nil)];
                 dispatch_async(dispatch_get_main_queue(), ^{
                     gYMDownloadBusy = NO;
                     [gYMDownloadProgressView dismiss];
                     gYMDownloadProgressView = nil;
-                    if (!exported) YouModSendError(@"Saved in the library only. Check Download Location and folder access.");
-                    else if (output) YouModHandlePostDownloadFile(output, video != nil, destination, presenter);
+                    if (!stored) YouModSendError(@"Kept in YouTube. Check folder access and available space.");
+                    else YouModHandlePostDownloadFile(stored, video != nil, destination, presenter);
                 });
                 YMDownloadNotifyFinished(YES, nil);
             } else {
@@ -370,10 +366,7 @@ void YouModHandlePostDownloadImage(UIImage *image, UIViewController *presenter) 
     if (!suffix) return @[];
     NSSet<NSString *> *exts = [NSSet setWithObjects:@"mp4", @"mkv", @"m4a", @"mka", nil];
     NSMutableArray<NSURL *> *matches = [NSMutableArray array];
-    for (NSURL *url in [[NSFileManager defaultManager] contentsOfDirectoryAtURL:YouModDownloadsDirectoryURL()
-                                                     includingPropertiesForKeys:nil
-                                                                        options:NSDirectoryEnumerationSkipsHiddenFiles
-                                                                          error:nil]) {
+    for (NSURL *url in YMAllMedia()) {
         if ([exts containsObject:url.pathExtension.lowercaseString] &&
             [url.lastPathComponent.stringByDeletingPathExtension hasSuffix:suffix]) [matches addObject:url];
     }
@@ -413,6 +406,9 @@ void YMDownloadStart(YMFormat *video, NSArray<YMFormat *> *audioTracks, NSArray<
     // Queued jobs never stop on the replace prompt (the output file gets a unique name).
     if (destination == YMDownloadDestinationFiles && !gYMDownloadFinishHandler) {
         NSArray<NSURL *> *existing = [YMDownloadHelpers existingDownloadsForFileName:fileName];
+        existing = [existing filteredArrayUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(NSURL *url, NSDictionary *bindings) {
+            return !YMChosenFolder(video == nil) && YMIsLocal(url) && ([YMLibraryHelpers isAudioOnlyExtension:url.pathExtension] == (video == nil));
+        }]];
         if (existing.count > 0) {
             YTAlertView *alert = [%c(YTAlertView) confirmationDialogWithAction:^{
                 for (NSURL *url in existing) {
@@ -428,7 +424,7 @@ void YMDownloadStart(YMFormat *video, NSArray<YMFormat *> *audioTracks, NSArray<
         }
     }
     gYMDownloadBusy = YES;
-    NSDictionary *folder = destination == YMDownloadDestinationFiles ? YMChosenFolder() : nil;
+    NSDictionary *folder = destination == YMDownloadDestinationFiles ? YMChosenFolder(video == nil) : nil;
     NSMutableData *cover = [NSMutableData data];
     NSBlockOperation *artwork = [NSBlockOperation blockOperationWithBlock:^{
         if (!thumbnailURL) return;

@@ -309,6 +309,12 @@ void YMDownloadQueueAdd(NSString *videoID, NSString *title, NSString *channel, N
             add();
             return;
         }
+        // A replace prompt must never erase an external library file.
+        existing = [existing filteredArrayUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(NSURL *url, NSDictionary *bindings) {
+            BOOL audio = [job.preference[@"audioOnly"] boolValue];
+            return !YMChosenFolder(audio) && YMIsLocal(url) &&
+                [YMLibraryHelpers isAudioOnlyExtension:url.pathExtension] == audio;
+        }]];
         if (existing.count == 0) { add(); return; }
         YTAlertView *alert = [%c(YTAlertView) confirmationDialogWithAction:^{
             // Queued from somewhere else while the prompt was up: keep the old file.

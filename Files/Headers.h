@@ -1048,6 +1048,10 @@ extern BOOL YMShowLibraryForItem(YTPivotBarViewController *pivotBar, id item);
 @property (nonatomic, assign) BOOL canStartAutomaticallyWhenEnteringBackground;
 @end
 
-extern NSDictionary *YMChosenFolder(void);
-extern BOOL YMExportDownload(NSURL *source, NSDictionary *selection);
+extern NSDictionary *YMChosenFolder(BOOL audio);
+extern BOOL YMFolderPickerActive(void);
+extern NSArray<NSURL *> *YMAllMedia(void);
+extern NSURL *YMFinishStorage(NSURL *source, NSDictionary *entry);
+extern BOOL YMIsLocal(NSURL *file);
+extern NSString *YMMediaKey(NSURL *file);
 extern void YMShowFolderSettings(UIViewController *vc);

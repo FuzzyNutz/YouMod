@@ -2,13 +2,11 @@
 set -euo pipefail
 bash Tests/pivot.sh
 scratch=$(mktemp -d)
-# Unsandboxed command-line tests cannot obtain an iOS document picker grant.
-sed -n '/^static NSString .*YMFolderKey/,/^@interface/p' Files/YMFolder.x |
-  sed '/^@interface/d;s/\[folder startAccessingSecurityScopedResource\]/NO/;s/if (scoped) \[folder stopAccessingSecurityScopedResource\];//' > "$scratch/folder.inc"
+# Only the Files picker can grant an iOS scope. Test the direct-access path on Mac.
+sed -n '/^static NSString .*YMKey/,/^\/\/ UI/p' Files/YMFolder.x |
+  sed 's/\[parent startAccessingSecurityScopedResource\]/NO/' > "$scratch/folder.inc"
 clang -fobjc-arc -framework Foundation -I "$scratch" Tests/Folder.m -o "$scratch/folder"
 cd "$scratch"
-mkdir destination
-echo audio > result.m4a
-echo video > result.mp4
+mkdir destination local
 ./folder
 ./folder reopen

@@ -41,7 +41,7 @@ static NSString * const kYMLibraryTypePrivate = @"Private";
 }
 
 + (NSString *)metadataKeyForURL:(NSURL *)url {
-    return url.lastPathComponent ?: @"";
+    return YMMediaKey(url) ?: @"";
 }
 
 + (NSDictionary *)metadataForURL:(NSURL *)url {
@@ -52,12 +52,14 @@ static NSString * const kYMLibraryTypePrivate = @"Private";
 
 + (void)setMetadataForURL:(NSURL *)url entry:(NSDictionary *)entry {
     if (!url) return;
-    NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
-    NSMutableDictionary *metadata = [[defaults dictionaryForKey:kYMLibraryMetadataDefaultsKey] mutableCopy] ?: [NSMutableDictionary dictionary];
-    NSString *key = [YMLibraryHelpers metadataKeyForURL:url];
-    if (entry.count > 0) metadata[key] = entry;
-    else [metadata removeObjectForKey:key];
-    [defaults setObject:metadata forKey:kYMLibraryMetadataDefaultsKey];
+    @synchronized(YMLibraryHelpers.class) {
+        NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
+        NSMutableDictionary *metadata = [[defaults dictionaryForKey:kYMLibraryMetadataDefaultsKey] mutableCopy] ?: [NSMutableDictionary dictionary];
+        NSString *key = [YMLibraryHelpers metadataKeyForURL:url];
+        if (entry.count > 0) metadata[key] = entry;
+        else [metadata removeObjectForKey:key];
+        [defaults setObject:metadata forKey:kYMLibraryMetadataDefaultsKey];
+    }
 }
 
 + (NSArray<NSDictionary *> *)playlists {
@@ -106,15 +108,7 @@ static NSString * const kYMLibraryTypePrivate = @"Private";
 }
 
 + (NSArray<NSURL *> *)fileURLsNewestFirst {
-    NSFileManager *fm = [NSFileManager defaultManager];
-    NSArray<NSURL *> *contents = [fm contentsOfDirectoryAtURL:YouModDownloadsDirectoryURL()
-                                    includingPropertiesForKeys:@[NSURLContentModificationDateKey]
-                                                       options:NSDirectoryEnumerationSkipsHiddenFiles
-                                                         error:nil];
-    NSSet<NSString *> *mediaExts = [YMLibraryHelpers mediaExtensions];
-    contents = [contents filteredArrayUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(NSURL *url, NSDictionary *bindings) {
-        return [mediaExts containsObject:url.pathExtension.lowercaseString];
-    }]];
+    NSArray<NSURL *> *contents = YMAllMedia();
     return [contents sortedArrayUsingComparator:^NSComparisonResult(NSURL *a, NSURL *b) {
         NSDate *dateA = nil, *dateB = nil;
         [a getResourceValue:&dateA forKey:NSURLContentModificationDateKey error:nil];
@@ -164,7 +158,7 @@ static NSString * const kYMLibraryTypePrivate = @"Private";
 
 + (void)deleteThumbnailsForFile:(NSURL *)fileURL {
     YMStoreArtwork(fileURL, nil);
-    if (![self isAudioOnlyExtension:fileURL.pathExtension])
+    if (YMIsLocal(fileURL) && ![self isAudioOnlyExtension:fileURL.pathExtension])
         [[NSFileManager defaultManager] removeItemAtURL:[YMLibraryHelpers siblingThumbnailURL:fileURL] error:nil];
     [[NSFileManager defaultManager] removeItemAtURL:[YMLibraryHelpers generatedThumbCacheURL:fileURL] error:nil];
 }
@@ -1082,6 +1076,7 @@ static const CGFloat ymRefreshHiddenTravel = 72.0; // how far the bubble sits ab
 - (void)viewDidAppear:(BOOL)animated {
     [super viewDidAppear:animated];
     [self scrollToSelectedTypeAnimated:YES];
+    if (!self.isSelectionMode) [self reloadWithCompletion:nil];
 }
 
 - (void)updateHeaderVisibility {
@@ -1992,7 +1987,7 @@ static UIView *YMFindView(UIView *root, Class cls) {
                 return;
             }
             NSURL *fileURL = [NSURL fileURLWithPath:row.path];
-            [[NSFileManager defaultManager] removeItemAtURL:fileURL error:nil];
+            if (![NSFileManager.defaultManager removeItemAtURL:fileURL error:nil]) { YouModSendError(@"Unable to delete this file. Check folder access."); return; }
             [YMLibraryHelpers deleteThumbnailsForFile:fileURL];
             [YMLibraryHelpers setMetadataForURL:fileURL entry:nil];
             [strongSelf.allRows removeObject:row];
@@ -2108,7 +2103,7 @@ static UIView *YMFindView(UIView *root, Class cls) {
     NSString *newBaseName = videoID ? [NSString stringWithFormat:@"%@ [%@]", newBase, videoID] : newBase;
     NSString *newPath = [[directory stringByAppendingPathComponent:newBaseName] stringByAppendingPathExtension:row.path.pathExtension];
     if (!newPath || [newPath isEqualToString:row.path]) return NO;
-    if ([fm fileExistsAtPath:newPath]) return NO;
+    if ([fm fileExistsAtPath:newPath] || [fm fileExistsAtPath:[newPath stringByAppendingPathExtension:@"jpg"]]) return NO;
 
     if (![fm moveItemAtPath:row.path toPath:newPath error:nil]) return NO;
 
@@ -2116,7 +2111,7 @@ static UIView *YMFindView(UIView *root, Class cls) {
     // Retain compatibility with older video sidecars.
     NSString *oldSibling = [[row.path stringByDeletingPathExtension] stringByAppendingPathExtension:@"jpg"];
     NSString *newSibling = [[newPath stringByDeletingPathExtension] stringByAppendingPathExtension:@"jpg"];
-    if (!row.isAudio && [fm fileExistsAtPath:oldSibling]) [fm moveItemAtPath:oldSibling toPath:newSibling error:nil];
+    if (!row.isAudio && YMIsLocal([NSURL fileURLWithPath:row.path]) && [fm fileExistsAtPath:oldSibling]) [fm moveItemAtPath:oldSibling toPath:newSibling error:nil];
     [fm removeItemAtPath:[YMLibraryHelpers generatedThumbCacheURL:[NSURL fileURLWithPath:row.path]].path error:nil];
 
     NSURL *oldURL = [NSURL fileURLWithPath:row.path];
@@ -2189,7 +2184,7 @@ static UIView *YMFindView(UIView *root, Class cls) {
     if (index == NSNotFound) return;
     NSIndexPath *indexPath = [NSIndexPath indexPathForItem:(NSInteger)index inSection:0];
     NSURL *fileURL = [NSURL fileURLWithPath:row.path];
-    [[NSFileManager defaultManager] removeItemAtURL:fileURL error:nil];
+    if (![NSFileManager.defaultManager removeItemAtURL:fileURL error:nil]) { YouModSendError(@"Unable to delete this file. Check folder access."); return; }
     [YMLibraryHelpers deleteThumbnailsForFile:fileURL];
     [YMLibraryHelpers setMetadataForURL:fileURL entry:nil];
     [self.allRows removeObject:row];

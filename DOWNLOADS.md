@@ -1,16 +1,28 @@
 # Download Location and artwork
 
-Open YouMod → Downloading → Download Location. Choose Folder opens the native
-Files folder picker. The footer shows the last selected path. Restore Default
-Location clears the bookmark. Neither action migrates or deletes old files.
+Open YouMod → Downloading → Download Location. Music and Videos default to
+On My iPhone → YouTube → YouMod_Downloads. Photos is unchanged. Earlier
+export-only preferences are ignored. Choose a folder again to opt in.
 
-Files jobs snapshot the selection when they start. The library remains the source
-for playback, duplicate detection, playlists and metadata. Only a custom folder gets
-a second, independently managed copy, so budget for both. Name collisions get
-numbered copies. Removing or renaming library items leaves exports alone.
-An unavailable folder produces a warning after local completion. Re-select it
-if the provider revokes the grant. Cloud synchronization after copying is up to
-the provider. Photos retains its existing behavior.
+For music, make a standalone folder in On My iPhone or iCloud Drive, outside
+YouTube and other app containers. Choose it under Music. The picker creates
+or reconnects YouMod Music inside it. Videos use YouMod Videos. Keep these
+subfolders dedicated to YouMod. Matching files in them appear in the library.
+Deleting or renaming a library item affects the actual file. Private items
+are accessible in Files. Connect Doppi to the new music subfolder.
+
+Check Access tests a temporary file. New downloads finish locally and transfer
+to the chosen folder after muxing. Verification needs temporary space for a
+second copy. A failed transfer retains the original. Check both locations
+after interruptions. A provider accepting a file does not prove cloud sync.
+New downloads number name conflicts. Migration skips them.
+
+Move Local Files Here and Move Files Back to YouTube require confirmation
+per media type. Restore Local Storage disconnects without moving files.
+Before reverting to f7b0f2e, move back any items you want visible in that
+version. Reconnect by selecting the same folder after reinstall. Media
+survives independently in a standalone folder. Playlists, private flags
+and settings live in app data and are not backed up by moving media.
 
 ## Implementation map
 
@@ -42,7 +54,7 @@ the provider. Photos retains its existing behavior.
 
 1. Note a pre-existing library item. Cancel the folder picker and verify no change.
 2. Select On My iPhone. Start audio and video jobs and check queue images.
-   Confirm playable exports, cover art, local playback and collision handling.
+   Confirm playable external files, cover art, local playback and collision handling.
 3. Repeat with iCloud Drive, force quit, reopen and download again without picking.
 4. Disable networking and reopen the library. Verify cached covers. Rename and
    delete one rendition and check the other and the original item.
@@ -61,7 +73,7 @@ signed app must enable UIFileSharingEnabled and LSSupportsOpeningDocumentsInPlac
 in its Info.plist. The tweak cannot change the installed container or grant
 access to another app. Choose that folder in Files if it belongs to another app.
 
-The full-screen picker accepts scoped grants and directly writable directories.
+The form-sheet picker accepts scoped grants and directly writable directories.
 After a selection, check for confirmation or an inline error. A provider that
 never returns a selection cannot be forced to grant access. The macOS harness
 checks that the default creates no extra files and tests directly writable folders.
