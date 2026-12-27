@@ -1,6 +1,7 @@
 #!/bin/bash
 set -euo pipefail
 scratch=$(mktemp -d)
+root=$PWD
 sed -n '/^void YMFFmpegMuxTracks(/,/^}/p' Files/YMFFmpeg.x > "$scratch/mux.inc"
 clang -fobjc-arc -framework Foundation -I "$scratch" Tests/Mux.m -o "$scratch/mux"
 sed -n '/^NSArray.*YMAudioTracksForCodec(/,/^}/p; /^NSArray.*YMAudioTracksInFormats(/,/^}/p' Files/YMFormats.x > "$scratch/tracks.inc"
@@ -23,3 +24,5 @@ assert any(s.get("codec_name") == "mjpeg" and s["disposition"]["attached_pic"] f
 print(sys.argv[1], "media streams and artwork verified")
 PY
 done
+clang -fobjc-arc -framework Foundation -framework AVFoundation "$root/Tests/Artwork.m" -o artwork
+./artwork

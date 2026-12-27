@@ -25,8 +25,9 @@ the provider. Photos retains its existing behavior.
 - Files/YMFFmpeg.x maps attached pictures for MP4/M4A and embeds JPEG attachments
   for MKV/MKA. It retries without artwork if the mux fails. Players may ignore
   artwork. Photos may change metadata.
-- Files/Headers/YMArtwork.h and Files/YMLibrary.x manage local offline artwork
-  named after the complete media filename plus .jpg. Library rename, replacement
+- New M4A downloads use embedded art only. The library reads the embedded
+  picture offline and falls back to older .m4a.jpg files. Without either,
+  it shows the music icon. Video and MKA keep their .jpg files. Library rename, replacement
   and deletion update the sidecar. Older video sidecars and generated previews
   still work. External file edits bypass this cleanup.
 - .github/workflows/verify-downloads.yml builds the rootless package with the

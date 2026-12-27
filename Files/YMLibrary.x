@@ -1,5 +1,5 @@
 #import "Headers.h"
-#import "Headers/YMArtwork.h"
+#import "Headers/YMMusicArtwork.h"
 
 // Library helpers: data store, text/format, thumbnails and media info.
 @implementation YMLibraryHelpers
@@ -1348,7 +1348,7 @@ static UIView *YMFindView(UIView *root, Class cls) {
             [fileURL getResourceValue:&modifiedDate forKey:NSURLContentModificationDateKey error:nil];
             row.modifiedDate = modifiedDate ?: NSDate.distantPast;
             row.thumbnail = row.isAudio
-                ? ([UIImage imageWithContentsOfFile:YMArtworkURL(fileURL).path] ?:
+                ? ([UIImage imageWithData:YMMusicArtwork(fileURL)] ?:
                    [YMHelpers symbolImageInCanvas:@"music.note" canvasSize:48 pointSize:24 weight:UIImageSymbolWeightRegular])
                 : [YMLibraryHelpers thumbnailForVideoFile:fileURL];
             [rows addObject:row];

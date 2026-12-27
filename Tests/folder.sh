@@ -1,5 +1,6 @@
 #!/bin/bash
 set -euo pipefail
+bash Tests/pivot.sh
 scratch=$(mktemp -d)
 # Unsandboxed command-line tests cannot obtain an iOS document picker grant.
 sed -n '/^static NSString .*YMFolderKey/,/^@interface/p' Files/YMFolder.x |
